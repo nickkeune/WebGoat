@@ -9,13 +9,15 @@ import static org.owasp.webgoat.container.assignments.AttackResultBuilder.succes
 import static org.springframework.http.MediaType.ALL_VALUE;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import lombok.SneakyThrows;
@@ -26,6 +28,7 @@ import org.owasp.webgoat.container.assignments.AttackResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.FileCopyUtils;
+import org.springframework.util.FileSystemUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,26 +67,42 @@ public class ProfileZipSlip extends ProfileUploadBase {
 
   @SneakyThrows
   private AttackResult processZipUpload(MultipartFile file, String username) {
-    var tmpZipDirectory = Files.createTempDirectory(username);
-    cleanupAndCreateDirectoryForUser(username);
+    var tmpZipDirectory = Files.createTempDirectory(username).toAbsolutePath().normalize();
+    var profileDirectory = cleanupAndCreateDirectoryForUser(username).toPath();
+    var allowedDirectories =
+        List.of(tmpZipDirectory, profileDirectory.toAbsolutePath().normalize());
     var currentImage = getProfilePictureAsBase64(username);
+    var uploadedZipFile = Files.createTempFile(username, ".zip");
 
     try {
-      var uploadedZipFile = tmpZipDirectory.resolve(file.getOriginalFilename());
       FileCopyUtils.copy(file.getBytes(), uploadedZipFile.toFile());
 
-      ZipFile zip = new ZipFile(uploadedZipFile.toFile());
-      Enumeration<? extends ZipEntry> entries = zip.entries();
-      while (entries.hasMoreElements()) {
-        ZipEntry e = entries.nextElement();
-        File f = new File(tmpZipDirectory.toFile(), e.getName());
-        InputStream is = zip.getInputStream(e);
-        Files.copy(is, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      try (ZipFile zip = new ZipFile(uploadedZipFile.toFile())) {
+        Enumeration<? extends ZipEntry> entries = zip.entries();
+        while (entries.hasMoreElements()) {
+          ZipEntry e = entries.nextElement();
+          if (e.isDirectory()) {
+            continue;
+          }
+          Path target = tmpZipDirectory.resolve(e.getName()).normalize();
+          if (allowedDirectories.stream().noneMatch(target::startsWith)) {
+            return failed(this)
+                .feedback("path-traversal-zip-slip.outside-allowed-directory")
+                .feedbackArgs(e.getName())
+                .build();
+          }
+          try (InputStream is = zip.getInputStream(e)) {
+            Files.copy(is, target, StandardCopyOption.REPLACE_EXISTING);
+          }
+        }
       }
 
       return isSolved(currentImage, getProfilePictureAsBase64(username));
-    } catch (IOException e) {
+    } catch (IOException | InvalidPathException e) {
       return failed(this).output(e.getMessage()).build();
+    } finally {
+      Files.deleteIfExists(uploadedZipFile);
+      FileSystemUtils.deleteRecursively(tmpZipDirectory);
     }
   }
 
