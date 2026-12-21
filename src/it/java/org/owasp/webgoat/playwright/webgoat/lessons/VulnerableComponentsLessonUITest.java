@@ -59,9 +59,8 @@ class VulnerableComponentsLessonUITest extends PlaywrightTest {
   }
 
   @Test
-  @DisplayName("the XML of a contact can start a program on the server")
+  @DisplayName("the XML of a contact with the CVE-2013-7285 gadget chain solves the assignment")
   void startProgram() {
-    // Needs the --add-opens options of the Docker image, which the test server also has.
     lesson.goToPage(12);
     lesson
         .field("payload")
@@ -70,7 +69,7 @@ class VulnerableComponentsLessonUITest extends PlaywrightTest {
     assertThat(lesson.feedback()).containsText("You created contact");
     lesson.assertNotSolved(12);
 
-    // The program does not exist, so nothing starts.
+    // The gadget chain is detected and refused, so no program starts.
     lesson
         .field("payload")
         .fill(
