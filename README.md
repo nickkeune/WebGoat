@@ -44,6 +44,10 @@ Every release is also published on [DockerHub](https://hub.docker.com/r/webgoat/
 docker run -it -p 127.0.0.1:8080:8080 -p 127.0.0.1:9090:9090 webgoat/webgoat
 ```
 
+The `webgoat-admin` account is created on first start. Set `WEBGOAT_ADMIN_PASSWORD` (for example
+`-e WEBGOAT_ADMIN_PASSWORD=...`) to choose its password; otherwise a random password is generated and
+logged once. A restart never changes the password of an existing admin.
+
 For some lessons you need the container run in the same timezone. For this you can set the TZ environment variable.
 E.g.
 
