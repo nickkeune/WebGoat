@@ -14,5 +14,5 @@
   --add-opens java.base/java.io=ALL-UNNAMED \
   --add-opens java.base/java.util=ALL-UNNAMED \
   -Drunning.in.docker=false \
-  -Dwebgoat.commandinjection.enabled=true \
+  -Dwebgoat.commandinjection.enabled="${WEBGOAT_COMMANDINJECTION_ENABLED:-true}" \
   -jar /config/webgoat.jar
