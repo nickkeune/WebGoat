@@ -21,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
@@ -800,15 +799,13 @@ class ShellUITest extends PlaywrightTest {
       assertThat(page.request().get(webGoatUrl("mail"))).isOK();
       assertThat(badge).isHidden();
 
+      // A lesson delivers mail; here the WebGoat introduction sends a test message.
       var mail =
           RequestOptions.create()
-              .setData(
-                  Map.of(
-                      "recipient", Authentication.getTweety().name(),
-                      "sender", "webgoat@webgoat.org",
-                      "title", "Live updates",
-                      "contents", "Hello"));
-      assertThat(page.request().post(webGoatUrl("mail"), mail)).isOK();
+              .setForm(
+                  FormData.create()
+                      .set("email", Authentication.getTweety().name() + "@webgoat.org"));
+      assertThat(page.request().post(webGoatUrl("WebGoat/mail/send"), mail)).isOK();
       assertThat(badge).hasText("1");
 
       assertThat(page.request().get(webGoatUrl("mail"))).isOK();
