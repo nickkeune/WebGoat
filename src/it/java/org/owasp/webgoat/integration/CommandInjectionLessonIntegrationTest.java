@@ -5,7 +5,10 @@
 package org.owasp.webgoat.integration;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.not;
+import static org.hamcrest.CoreMatchers.startsWith;
 import static org.hamcrest.MatcherAssert.assertThat;
 
 import io.restassured.path.json.JsonPath;
@@ -25,6 +28,7 @@ public class CommandInjectionLessonIntegrationTest extends IntegrationTest {
 
     solveTask1();
 
+    assertTask2IgnoresCallerCommand();
     var leakedToken = leakTask2Token();
     submitTask2Token(leakedToken);
 
@@ -93,13 +97,31 @@ public class CommandInjectionLessonIntegrationTest extends IntegrationTest {
         is(true));
   }
 
+  private void assertTask2IgnoresCallerCommand() {
+    String output =
+        given()
+            .when()
+            .relaxedHTTPSValidation()
+            .cookie("JSESSIONID", getWebGoatCookie())
+            .formParam("base", "id")
+            .formParam("payload", "")
+            .post(webGoatUrlConfig.url("CommandInjection/task2/run"))
+            .then()
+            .statusCode(200)
+            .extract()
+            .path("output");
+
+    var expectedBase = isWindowsHost() ? "ver" : "uname -a";
+    assertThat(output, startsWith("Command: " + expectedBase));
+    assertThat(output, not(containsString("uid=")));
+  }
+
   private String leakTask2Token() {
     String output =
         given()
             .when()
             .relaxedHTTPSValidation()
             .cookie("JSESSIONID", getWebGoatCookie())
-            .formParam("base", "")
             .formParam("payload", payloadForCurrentOs())
             .post(webGoatUrlConfig.url("CommandInjection/task2/run"))
             .then()
@@ -123,7 +145,6 @@ public class CommandInjectionLessonIntegrationTest extends IntegrationTest {
             .when()
             .relaxedHTTPSValidation()
             .cookie("JSESSIONID", getWebGoatCookie())
-            .formParam("base", "")
             .formParam("payload", payloadForCurrentOs())
             .formParam("token", token)
             .post(webGoatUrlConfig.url("CommandInjection/task2/run"))

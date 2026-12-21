@@ -42,7 +42,8 @@ public class CommandInjectionTask3Service implements Initializable {
     ensureInitialized(user);
     String command = buildCommand(title);
     CommandExecutionResult executionResult =
-        commandExecutionService.execute(userDirectories.get(user.getUsername()), command);
+        commandExecutionService.execute(
+            user.getUsername(), userDirectories.get(user.getUsername()), command);
     String console = buildConsole(command, executionResult);
     List<CatView> cats =
         catService.extractMatches(executionResult.output()).stream()

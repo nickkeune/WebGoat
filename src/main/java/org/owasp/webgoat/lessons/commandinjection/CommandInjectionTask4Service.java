@@ -44,7 +44,8 @@ public class CommandInjectionTask4Service implements Initializable {
     SanitizedPayload payload = sanitizeTitle(title);
     String command = buildCommand(payload.sanitizedTitle());
     CommandExecutionResult executionResult =
-        commandExecutionService.execute(userDirectories.get(user.getUsername()), command);
+        commandExecutionService.execute(
+            user.getUsername(), userDirectories.get(user.getUsername()), command);
     String console = buildConsole(command, executionResult, payload);
     List<CatView> cats =
         catService.extractMatches(executionResult.output()).stream()

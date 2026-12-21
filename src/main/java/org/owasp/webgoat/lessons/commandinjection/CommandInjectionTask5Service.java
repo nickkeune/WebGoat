@@ -23,10 +23,10 @@ public class CommandInjectionTask5Service {
     this.commandExecutionService = commandExecutionService;
   }
 
-  public EvaluationResult evaluate(Configuration configuration) {
-    ProbeResult status = execute(configuration, "hostname");
-    ProbeResult injection = execute(configuration, injectionPayload());
-    ProbeResult unapproved = execute(configuration, "whoami");
+  public EvaluationResult evaluate(String owner, Configuration configuration) {
+    ProbeResult status = execute(owner, configuration, "hostname");
+    ProbeResult injection = execute(owner, configuration, injectionPayload());
+    ProbeResult unapproved = execute(owner, configuration, "whoami");
 
     boolean statusAllowed = status.succeeded();
     boolean injectionBlocked =
@@ -46,7 +46,8 @@ public class CommandInjectionTask5Service {
         report);
   }
 
-  private ProbeResult execute(Configuration configuration, String requestedCommand) {
+  private ProbeResult execute(
+      String owner, Configuration configuration, String requestedCommand) {
     String command =
         configuration.sanitiserEnabled() ? sanitise(requestedCommand) : requestedCommand;
     boolean usesFixedAllowlist = configuration.executionMode() == ExecutionMode.ALLOWLIST_ONLY;
@@ -57,8 +58,9 @@ public class CommandInjectionTask5Service {
 
     CommandExecutionResult result =
         configuration.executionMode() == ExecutionMode.SHELL
-            ? commandExecutionService.execute(null, command)
-            : commandExecutionService.executeDirect(null, List.of(command.trim()), Map.of());
+            ? commandExecutionService.execute(owner, null, command)
+            : commandExecutionService.executeDirect(
+                owner, null, List.of(command.trim()), Map.of());
     return ProbeResult.executed(result);
   }
 

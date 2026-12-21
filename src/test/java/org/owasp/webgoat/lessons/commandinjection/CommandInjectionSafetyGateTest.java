@@ -24,7 +24,7 @@ class CommandInjectionSafetyGateTest {
   @BeforeEach
   void setUp() {
     safetyService = new CommandInjectionSafetyService();
-    gate = new CommandInjectionSafetyGate(safetyService, false);
+    gate = new CommandInjectionSafetyGate(safetyService, new CommandExecutionService(false), false);
     user = new WebGoatUser("alice", "password");
   }
 
@@ -63,6 +63,7 @@ class CommandInjectionSafetyGateTest {
     assertThat(lockedStatus.runningInDocker()).isFalse();
     assertThat(lockedStatus.operatingSystem()).isNotBlank();
     assertThat(lockedStatus.commandShell()).isNotBlank();
+    assertThat(lockedStatus.commandExecutionEnabled()).isFalse();
     assertThat(lockedStatus.commandExecutionUnlocked()).isFalse();
 
     gate.acknowledge(user, "I understand commands will execute");

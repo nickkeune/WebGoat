@@ -27,12 +27,15 @@ public class CommandInjectionSafetyGate implements AssignmentEndpoint {
 
   private static final String REQUIRED_PHRASE = "I understand commands will execute";
   private final CommandInjectionSafetyService safetyService;
+  private final CommandExecutionService commandExecutionService;
   private final boolean runningInDocker;
 
   public CommandInjectionSafetyGate(
       CommandInjectionSafetyService safetyService,
+      CommandExecutionService commandExecutionService,
       @Value("${running.in.docker:false}") boolean runningInDocker) {
     this.safetyService = safetyService;
+    this.commandExecutionService = commandExecutionService;
     this.runningInDocker = runningInDocker;
   }
 
@@ -44,6 +47,7 @@ public class CommandInjectionSafetyGate implements AssignmentEndpoint {
         runningInDocker,
         System.getProperty("os.name", "Unknown"),
         isWindows() ? "cmd.exe" : "/bin/sh",
+        commandExecutionService.isEnabled(),
         safetyService.isAcknowledged(user));
   }
 
@@ -68,5 +72,6 @@ public class CommandInjectionSafetyGate implements AssignmentEndpoint {
       boolean runningInDocker,
       String operatingSystem,
       String commandShell,
+      boolean commandExecutionEnabled,
       boolean commandExecutionUnlocked) {}
 }

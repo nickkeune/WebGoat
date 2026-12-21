@@ -45,14 +45,14 @@ public class CommandInjectionTask2 implements AssignmentEndpoint {
       produces = MediaType.APPLICATION_JSON_VALUE)
   public AttackResult run(
       @CurrentUser WebGoatUser user,
-      @RequestParam("base") String baseCommand,
       @RequestParam("payload") String payload,
       @RequestParam(value = "token", required = false) String token) {
 
     safetyService.requireAcknowledgement(user);
-    String command = buildCommand(baseCommand, payload);
+    String command = buildCommand(payload);
     CommandExecutionResult result =
-        commandExecutionService.execute(null, command, Map.of("WEBGOAT_BUILD_TOKEN", LEAKED_TOKEN));
+        commandExecutionService.execute(
+            user.getUsername(), null, command, Map.of("WEBGOAT_BUILD_TOKEN", LEAKED_TOKEN));
     String output = formatOutput(result);
 
     if (token == null || token.isBlank()) {
@@ -66,13 +66,13 @@ public class CommandInjectionTask2 implements AssignmentEndpoint {
     return failed(this).feedback("commandinjection.task2.failure.mismatch").output(output).build();
   }
 
-  String buildCommand(String base, String payload) {
-    String safeBase =
-        (base == null || base.isBlank())
-            ? (CommandExecutionService.isWindows() ? "ver" : "uname -a")
-            : base;
+  static String baseCommand() {
+    return CommandExecutionService.isWindows() ? "ver" : "uname -a";
+  }
+
+  String buildCommand(String payload) {
     String userPart = (payload == null) ? "" : payload.trim();
-    return safeBase + (userPart.isEmpty() ? "" : " " + userPart);
+    return baseCommand() + (userPart.isEmpty() ? "" : " " + userPart);
   }
 
   boolean matchesToken(String submittedToken) {

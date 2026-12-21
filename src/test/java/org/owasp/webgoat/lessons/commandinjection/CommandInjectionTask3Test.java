@@ -30,7 +30,7 @@ class CommandInjectionTask3Test {
         new CommandInjectionTask3Service(
             "./target/webgoat-test",
             new CommandInjectionCatService(),
-            new CommandExecutionService());
+            new CommandExecutionService(true));
     user = new WebGoatUser("alice", "password");
     var safetyService = new CommandInjectionSafetyService();
     safetyService.acknowledge(user);

@@ -31,7 +31,7 @@ class CommandInjectionTask4Test {
         new CommandInjectionTask4Service(
             "./target/webgoat-test",
             new CommandInjectionCatService(),
-            new CommandExecutionService());
+            new CommandExecutionService(true));
     user = new WebGoatUser("bob", "password");
     var safetyService = new CommandInjectionSafetyService();
     safetyService.acknowledge(user);
