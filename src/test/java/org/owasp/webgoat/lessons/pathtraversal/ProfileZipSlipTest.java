@@ -52,13 +52,15 @@ class ProfileZipSlipTest extends LessonTest {
     return path.subpath(0, path.getNameCount()).toString().replace('\\', '/');
   }
 
-  private static byte[] zip(String entryName) throws IOException {
+  private static byte[] zip(String... entryNames) throws IOException {
     var bytes = new ByteArrayOutputStream();
     try (var zip = new ZipOutputStream(bytes)) {
       zip.putNextEntry(new ZipEntry("folder/"));
       zip.closeEntry();
-      zip.putNextEntry(new ZipEntry(entryName));
-      zip.write("an image".getBytes(StandardCharsets.UTF_8));
+      for (var entryName : entryNames) {
+        zip.putNextEntry(new ZipEntry(entryName));
+        zip.write("an image".getBytes(StandardCharsets.UTF_8));
+      }
     }
     return bytes.toByteArray();
   }
@@ -95,6 +97,19 @@ class ProfileZipSlipTest extends LessonTest {
     upload("profile.zip", zip(entry))
         .andExpect(jsonPath("$.lessonCompleted", CoreMatchers.is(false)))
         .andExpect(jsonPath("$.feedback", CoreMatchers.containsString("points outside")));
+    assertThat(outsideFile).doesNotExist();
+  }
+
+  @Test
+  void archiveWithEntryOutsideAllowedDirectoriesWritesNothing() throws Exception {
+    var profileImage = profileDirectory().resolve("test.jpg");
+    var profileEntry = TRAVERSAL + withoutRoot(profileImage);
+    var outsideEntry = TRAVERSAL + withoutRoot(outsideFile);
+
+    upload("profile.zip", zip(profileEntry, outsideEntry))
+        .andExpect(jsonPath("$.lessonCompleted", CoreMatchers.is(false)))
+        .andExpect(jsonPath("$.feedback", CoreMatchers.containsString("points outside")));
+    assertThat(profileImage).doesNotExist();
     assertThat(outsideFile).doesNotExist();
   }
 

@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -78,6 +79,7 @@ public class ProfileZipSlip extends ProfileUploadBase {
       FileCopyUtils.copy(file.getBytes(), uploadedZipFile.toFile());
 
       try (ZipFile zip = new ZipFile(uploadedZipFile.toFile())) {
+        var targets = new LinkedHashMap<ZipEntry, Path>();
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
           ZipEntry e = entries.nextElement();
@@ -91,8 +93,11 @@ public class ProfileZipSlip extends ProfileUploadBase {
                 .feedbackArgs(e.getName())
                 .build();
           }
-          try (InputStream is = zip.getInputStream(e)) {
-            Files.copy(is, target, StandardCopyOption.REPLACE_EXISTING);
+          targets.put(e, target);
+        }
+        for (var entry : targets.entrySet()) {
+          try (InputStream is = zip.getInputStream(entry.getKey())) {
+            Files.copy(is, entry.getValue(), StandardCopyOption.REPLACE_EXISTING);
           }
         }
       }
