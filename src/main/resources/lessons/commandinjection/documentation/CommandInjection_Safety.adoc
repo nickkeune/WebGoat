@@ -6,6 +6,11 @@ files. We highly recommend using the official `webgoat/webgoat` Docker image for
 you can remove the container after experimenting. The status panel below reports whether this
 WebGoat instance was started from that image.
 
+Outside the Docker image, the server only runs these commands when the operator starts WebGoat with
+`-Dwebgoat.commandinjection.enabled=true` (or `WEBGOAT_COMMANDINJECTION_ENABLED=true`). Commands
+run with an empty environment, one at a time per user, and everything they start is stopped when
+the request returns.
+
 Type the sentence below to acknowledge the risk and continue:
 
 `I understand commands will execute`

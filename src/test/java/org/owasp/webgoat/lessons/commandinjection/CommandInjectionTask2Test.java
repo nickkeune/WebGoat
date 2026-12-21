@@ -6,8 +6,10 @@ package org.owasp.webgoat.lessons.commandinjection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.owasp.webgoat.lessons.commandinjection.CommandInjectionTask2.LEAKED_TOKEN;
 
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,19 +27,41 @@ class CommandInjectionTask2Test {
     var safetyService = new CommandInjectionSafetyService();
     user = new WebGoatUser("alice", "password");
     safetyService.acknowledge(user);
-    task = new CommandInjectionTask2(new CommandExecutionService(), safetyService);
+    task = new CommandInjectionTask2(new CommandExecutionService(true), safetyService);
   }
 
   @Test
   void shouldBuildCommandWithPayload() {
-    String command = task.buildCommand("uname -a", "; whoami");
+    String command = task.buildCommand("; whoami");
 
-    assertThat(command).contains("whoami");
+    assertThat(command).isEqualTo(CommandInjectionTask2.baseCommand() + " ; whoami");
+  }
+
+  @Test
+  void shouldAlwaysRunTheFixedBaseCommand() {
+    AttackResult result = task.run(user, "", "");
+
+    assertThat(result.getOutput()).startsWith("Command: " + CommandInjectionTask2.baseCommand());
+  }
+
+  @Test
+  void shouldOnlyExposeTheLessonTokenToTheCommand() {
+    assumeFalse(CommandExecutionService.isWindows());
+
+    String output = task.run(user, "; env", "").getOutput();
+
+    assertThat(output).contains(LEAKED_TOKEN);
+    var leakedServerVariables =
+        System.getenv().keySet().stream()
+            .filter(name -> !Set.of("PATH", "PWD", "OLDPWD", "SHLVL", "_").contains(name))
+            .filter(name -> output.lines().anyMatch(line -> line.startsWith(name + "=")))
+            .toList();
+    assertThat(leakedServerVariables).isEmpty();
   }
 
   @Test
   void shouldFailWhenTokenMissing() {
-    AttackResult result = task.run(user, "uname -a", "; whoami", "");
+    AttackResult result = task.run(user, "; whoami", "");
 
     assertThat(result.assignmentSolved()).isFalse();
     assertThat(result.getFeedback()).isEqualTo("commandinjection.task2.failure.blank");
@@ -48,7 +72,7 @@ class CommandInjectionTask2Test {
     boolean isWindows = System.getProperty("os.name", "").toLowerCase().contains("win");
     String payload = isWindows ? "&& echo %WEBGOAT_BUILD_TOKEN%" : "; echo $WEBGOAT_BUILD_TOKEN";
 
-    AttackResult failedAttempt = task.run(user, "", payload, "");
+    AttackResult failedAttempt = task.run(user, payload, "");
     String output = failedAttempt.getOutput();
     var matcher =
         Pattern.compile(
@@ -59,7 +83,7 @@ class CommandInjectionTask2Test {
     }
     String token = matcher.group(1);
 
-    AttackResult result = task.run(user, "", payload, token);
+    AttackResult result = task.run(user, payload, token);
 
     assertThat(result.assignmentSolved()).isTrue();
     assertThat(result.getFeedback()).isEqualTo("commandinjection.task2.success");
@@ -75,9 +99,9 @@ class CommandInjectionTask2Test {
   @Test
   void shouldRequireSafetyAcknowledgementBeforeExecution() {
     var safetyService = new CommandInjectionSafetyService();
-    var lockedTask = new CommandInjectionTask2(new CommandExecutionService(), safetyService);
+    var lockedTask = new CommandInjectionTask2(new CommandExecutionService(true), safetyService);
 
-    assertThatThrownBy(() -> lockedTask.run(user, "", "", ""))
+    assertThatThrownBy(() -> lockedTask.run(user, "", ""))
         .isInstanceOf(ResponseStatusException.class)
         .hasMessageContaining("commandinjection.safety.required");
   }

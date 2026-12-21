@@ -843,6 +843,7 @@
                     <argument>-Dlogging.logback.rollingpolicy.max-file-size=100MB</argument>
                     <argument>-Dwebgoat.server.directory=${java.io.tmpdir}/webgoat_${webgoat.port}</argument>
                     <argument>-Dwebgoat.user.directory=${java.io.tmpdir}/webgoat_${webgoat.port}</argument>
+                    <argument>-Dwebgoat.commandinjection.enabled=true</argument>
                     <argument>-Dspring.main.banner-mode=off</argument>
                     <argument>--enable-native-access=ALL-UNNAMED</argument>
                     <argument>--add-opens</argument>

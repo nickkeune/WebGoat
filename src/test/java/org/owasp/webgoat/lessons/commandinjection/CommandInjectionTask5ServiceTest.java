@@ -13,13 +13,13 @@ import org.owasp.webgoat.lessons.commandinjection.CommandInjectionTask5Service.E
 class CommandInjectionTask5ServiceTest {
 
   private final CommandInjectionTask5Service service =
-      new CommandInjectionTask5Service(new CommandExecutionService());
+      new CommandInjectionTask5Service(new CommandExecutionService(true));
 
   @Test
   void shellConfigurationShouldFailEvenWithAllowlist() {
     var configuration = new Configuration(ExecutionMode.SHELL, true, true);
 
-    var result = service.evaluate(configuration);
+    var result = service.evaluate("alice", configuration);
 
     assertThat(result.success()).isFalse();
     assertThat(result.messageKey()).isEqualTo("commandinjection.task5.failure.shell");
@@ -29,7 +29,7 @@ class CommandInjectionTask5ServiceTest {
   void allowlistExecutionShouldSucceed() {
     var configuration = new Configuration(ExecutionMode.ALLOWLIST_ONLY, true, true);
 
-    var result = service.evaluate(configuration);
+    var result = service.evaluate("alice", configuration);
 
     assertThat(result.success()).isTrue();
     assertThat(result.messageKey()).isEqualTo("commandinjection.task5.success");
@@ -39,7 +39,7 @@ class CommandInjectionTask5ServiceTest {
   void directProcessWithoutAllowlistShouldRejectUnapprovedCommands() {
     var configuration = new Configuration(ExecutionMode.DIRECT_PROCESS, false, false);
 
-    var result = service.evaluate(configuration);
+    var result = service.evaluate("alice", configuration);
 
     assertThat(result.success()).isFalse();
     assertThat(result.messageKey()).isEqualTo("commandinjection.task5.failure.injection");
@@ -50,6 +50,6 @@ class CommandInjectionTask5ServiceTest {
   void fixedAllowlistModeShouldNotNeedTheSeparateAllowlistSwitch() {
     var configuration = new Configuration(ExecutionMode.ALLOWLIST_ONLY, false, false);
 
-    assertThat(service.evaluate(configuration).success()).isTrue();
+    assertThat(service.evaluate("alice", configuration).success()).isTrue();
   }
 }

@@ -42,7 +42,6 @@ public class CommandInjectionLessonPage extends LessonPage {
   public void solveTask2(boolean isWindows) {
     Page page = getPage();
     String payload = isWindows ? "&& echo %WEBGOAT_BUILD_TOKEN%" : "; echo $WEBGOAT_BUILD_TOKEN";
-    page.locator("#task2-form #base").fill("");
     page.locator("#task2-form #payload").fill(payload);
     submitForm("#task2-form");
     waitForSpinner();

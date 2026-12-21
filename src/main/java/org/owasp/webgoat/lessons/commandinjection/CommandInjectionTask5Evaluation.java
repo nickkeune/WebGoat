@@ -57,7 +57,7 @@ public class CommandInjectionTask5Evaluation implements AssignmentEndpoint {
     }
     var configuration = new Configuration(executionMode, allowlist, sanitiser);
 
-    EvaluationResult result = service.evaluate(configuration);
+    EvaluationResult result = service.evaluate(user.getUsername(), configuration);
 
     if (result.success()) {
       return AttackResultBuilder.success(this)
