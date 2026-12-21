@@ -76,13 +76,13 @@ public class BlindSendFileAssignment implements AssignmentEndpoint, Initializabl
     }
 
     try {
-      Comment comment = comments.parseXml(commentStr, false);
+      Comment comment = comments.parseXml(commentStr, user, false);
       if (fileContentsForUser.contains(comment.getText())) {
         comment.setText("Nice try, you need to send the file to WebWolf");
       }
       comments.addComment(comment, user, false);
     } catch (Exception e) {
-      return failed(this).output(e.toString()).build();
+      return failed(this).output(CommentsCache.errorOutput(e)).build();
     }
     return failed(this).build();
   }

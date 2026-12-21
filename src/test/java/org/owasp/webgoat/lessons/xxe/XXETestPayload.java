@@ -10,10 +10,18 @@ import java.nio.file.Path;
 
 final class XXETestPayload {
 
+  static final String ROOT_LISTING =
+      """
+      <?xml version="1.0" standalone="yes" ?>
+      <!DOCTYPE user [<!ENTITY root SYSTEM "file:///">]>
+      <comment><text>&root;</text></comment>
+      """;
+
   private XXETestPayload() {}
 
-  static String readKnownFile(Path directory) throws IOException {
-    Path target = Files.writeString(directory.resolve("xxe.txt"), "etc Windows");
+  /** A comment that includes a file outside the XXE directory of the user. */
+  static String readFileOutsideSandbox(Path directory) throws IOException {
+    Path target = Files.writeString(directory.resolve("xxe.txt"), "etc Windows outside-sandbox");
 
     return """
         <?xml version="1.0" standalone="yes" ?>

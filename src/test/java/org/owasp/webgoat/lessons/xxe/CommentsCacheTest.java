@@ -15,7 +15,7 @@ import org.owasp.webgoat.container.users.WebGoatUser;
 class CommentsCacheTest {
 
   // The comments are shared by the whole application, so every test uses its own users and texts.
-  private final CommentsCache cache = new CommentsCache();
+  private final CommentsCache cache = new CommentsCache("target", "http://127.0.0.1:9090/WebWolf");
   private final WebGoatUser alice = user();
   private final WebGoatUser bob = user();
 

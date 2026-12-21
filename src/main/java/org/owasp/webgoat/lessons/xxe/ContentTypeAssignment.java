@@ -14,7 +14,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Optional;
 import org.apache.commons.exec.OS;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.owasp.webgoat.container.CurrentUser;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AssignmentHints;
@@ -57,13 +56,13 @@ public class ContentTypeAssignment implements AssignmentEndpoint {
 
     if (null != contentType && contentType.contains(MediaType.APPLICATION_XML_VALUE)) {
       try {
-        Comment comment = comments.parseXml(commentStr, false);
+        Comment comment = comments.parseXml(commentStr, user, false);
         comments.addComment(comment, user, false);
         if (checkSolution(comment)) {
           attackResult = success(this).build();
         }
       } catch (Exception e) {
-        String error = ExceptionUtils.getStackTrace(e);
+        String error = CommentsCache.errorOutput(e);
         attackResult = failed(this).feedback("xxe.content.type.feedback.xml").output(error).build();
       }
     }
