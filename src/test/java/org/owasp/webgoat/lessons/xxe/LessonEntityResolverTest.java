@@ -66,6 +66,8 @@ class LessonEntityResolverTest {
           home.resolve("XXE").resolve("alice").toUri().toString(),
           "file:///etc/passwd",
           "file://remote-host/share/file.txt",
+          "file:////remote-host/share/file.txt",
+          "file:\\\\remote-host\\share\\file.txt",
           "jar:file:///tmp/a.jar!/x",
           "ftp://127.0.0.1/x",
           "relative.dtd"

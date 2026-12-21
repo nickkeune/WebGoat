@@ -112,8 +112,13 @@ class LessonEntityResolver implements XMLResolver {
       return (OS.isFamilyWindows() ? WINDOWS_ROOT_LISTING : UNIX_ROOT_LISTING).getBytes(UTF_8);
     }
     try {
+      var realSandbox = sandbox.toRealPath();
+      // checked before touching the file, so a network path (Windows UNC) is never opened
+      if (!path.startsWith(sandbox) && !path.startsWith(realSandbox)) {
+        throw new BlockedEntityException();
+      }
       var file = path.toRealPath();
-      if (!file.startsWith(sandbox.toRealPath()) || !Files.isRegularFile(file)) {
+      if (!file.startsWith(realSandbox) || !Files.isRegularFile(file)) {
         throw new BlockedEntityException();
       }
       try (InputStream in = Files.newInputStream(file)) {
