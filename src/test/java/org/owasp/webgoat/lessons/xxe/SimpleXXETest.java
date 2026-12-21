@@ -33,7 +33,7 @@ class SimpleXXETest extends LessonTest {
     mockMvc
         .perform(
             MockMvcRequestBuilders.post("/xxe/simple")
-                .content(XXETestPayload.readKnownFile(tempDir)))
+                .content(XXETestPayload.ROOT_LISTING))
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$.feedback", CoreMatchers.is(messages.getMessage("assignment.solved"))));
@@ -69,8 +69,21 @@ class SimpleXXETest extends LessonTest {
         .perform(MockMvcRequestBuilders.post("/xxe/simple").content("test"))
         .andExpect(status().isOk())
         .andExpect(
-            jsonPath("$.output", CoreMatchers.startsWith("jakarta.xml.bind.UnmarshalException")))
+            jsonPath("$.output", CoreMatchers.is(messages.getMessage("xxe.parse.error"))))
         .andExpect(
             jsonPath("$.feedback", CoreMatchers.is(messages.getMessage("assignment.not.solved"))));
+  }
+
+  @Test
+  void fileOutsideTheXXEDirectoryIsNotRead() throws Exception {
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.post("/xxe/simple")
+                .content(XXETestPayload.readFileOutsideSandbox(tempDir)))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.feedback", CoreMatchers.not(messages.getMessage("assignment.solved"))))
+        .andExpect(
+            jsonPath("$.output", CoreMatchers.is(messages.getMessage("xxe.entity.blocked"))));
   }
 }

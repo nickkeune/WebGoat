@@ -53,7 +53,7 @@ class ContentTypeAssignmentTest extends LessonTest {
         .perform(
             MockMvcRequestBuilders.post("/xxe/content-type")
                 .contentType(MediaType.APPLICATION_XML)
-                .content(XXETestPayload.readKnownFile(tempDir)))
+                .content(XXETestPayload.ROOT_LISTING))
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$.feedback", CoreMatchers.is(messages.getMessage("assignment.solved"))));
@@ -106,5 +106,19 @@ class ContentTypeAssignmentTest extends LessonTest {
         .andExpect(status().isOk())
         // .andDo(MockMvcResultHandlers.print())
         .andExpect(jsonPath("$.[*]").value(Matchers.hasSize(numberOfComments)));
+  }
+
+  @Test
+  void fileOutsideTheXXEDirectoryIsNotRead() throws Exception {
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.post("/xxe/content-type")
+                .contentType(MediaType.APPLICATION_XML)
+                .content(XXETestPayload.readFileOutsideSandbox(tempDir)))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.feedback", CoreMatchers.not(messages.getMessage("assignment.solved"))))
+        .andExpect(
+            jsonPath("$.output", CoreMatchers.is(messages.getMessage("xxe.entity.blocked"))));
   }
 }

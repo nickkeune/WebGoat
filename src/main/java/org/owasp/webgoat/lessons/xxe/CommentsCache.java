@@ -7,16 +7,22 @@ package org.owasp.webgoat.lessons.xxe;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import java.io.StringReader;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.owasp.webgoat.container.users.WebGoatUser;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +46,32 @@ public class CommentsCache {
 
   private static final Map<WebGoatUser, Comments> userComments = new HashMap<>();
 
-  public CommentsCache() {
+  static final String PARSE_ERROR = "xxe.parse.error";
+
+  private final Path webGoatHomeDirectory;
+  private final List<URI> webWolfUrls;
+
+  /**
+   * @param webWolfUrl the public WebWolf address, which can be HTTPS behind a proxy
+   * @param webWolfHost the host WebWolf listens on; with its port and context it is the address
+   *     the WebWolf Files page shows
+   */
+  public CommentsCache(
+      @Value("${webgoat.user.directory}") String webGoatHomeDirectory,
+      @Value("${webwolf.url}") String webWolfUrl,
+      @Value("${webwolf.host:127.0.0.1}") String webWolfHost,
+      @Value("${webwolf.port:9090}") int webWolfPort,
+      @Value("${webwolf.context:/WebWolf}") String webWolfContext) {
+    this.webGoatHomeDirectory = Path.of(webGoatHomeDirectory);
+    var urls = new ArrayList<URI>();
+    urls.add(URI.create(webWolfUrl));
+    try {
+      // the multi-argument constructor puts an IPv6 host (also with a scope) between brackets
+      urls.add(new URI("http", null, webWolfHost, webWolfPort, webWolfContext, null, null));
+    } catch (URISyntaxException e) {
+      // not a host a URL can contain, so only the public address is used
+    }
+    this.webWolfUrls = List.copyOf(urls);
     synchronized (CommentsCache.class) {
       if (defaultComments.isEmpty()) {
         var now = LocalDateTime.now().format(fmt);
@@ -71,22 +102,44 @@ public class CommentsCache {
    * exception which might happen during when users post message (we want to give feedback track
    * progress etc). In real life the XmlMapper bean defined above will be used automatically and the
    * Comment class can be directly used in the controller method (instead of a String)
+   *
+   * <p>External entities stay enabled for the lesson, but {@link LessonEntityResolver} limits them
+   * to the targets the assignments need.
    */
-  protected Comment parseXml(String xml, boolean securityEnabled)
+  protected Comment parseXml(String xml, WebGoatUser user, boolean securityEnabled)
       throws XMLStreamException, JAXBException {
     var jc = JAXBContext.newInstance(Comment.class);
     var xif = XMLInputFactory.newInstance();
 
-    // TODO fix me disabled for now.
     if (securityEnabled) {
+      xif.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+      xif.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
       xif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, ""); // Compliant
       xif.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, ""); // compliant
+    } else {
+      xif.setXMLResolver(
+          new LessonEntityResolver(webGoatHomeDirectory, webWolfUrls, user.getUsername()));
     }
 
     var xsr = xif.createXMLStreamReader(new StringReader(xml));
 
     var unmarshaller = jc.createUnmarshaller();
     return (Comment) unmarshaller.unmarshal(xsr);
+  }
+
+  /**
+   * The output for a comment that could not be parsed. It is a message key and never the exception
+   * itself, a stack trace or parser message can contain the contents of a file.
+   */
+  static String errorOutput(Exception e) {
+    boolean blocked =
+        ExceptionUtils.getThrowableList(e).stream()
+            .anyMatch(
+                t ->
+                    t instanceof LessonEntityResolver.BlockedEntityException
+                        || String.valueOf(t.getMessage())
+                            .contains(LessonEntityResolver.BLOCKED_MESSAGE));
+    return blocked ? LessonEntityResolver.BLOCKED_MESSAGE : PARSE_ERROR;
   }
 
   public void addComment(Comment comment, WebGoatUser user, boolean visibleForAllUsers) {

@@ -5,6 +5,7 @@
 package org.owasp.webgoat.lessons.xxe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.List;
 import java.util.UUID;
@@ -15,7 +16,8 @@ import org.owasp.webgoat.container.users.WebGoatUser;
 class CommentsCacheTest {
 
   // The comments are shared by the whole application, so every test uses its own users and texts.
-  private final CommentsCache cache = new CommentsCache();
+  private final CommentsCache cache = new CommentsCache(
+          "target", "http://127.0.0.1:9090/WebWolf", "127.0.0.1", 9090, "/WebWolf");
   private final WebGoatUser alice = user();
   private final WebGoatUser bob = user();
 
@@ -69,5 +71,19 @@ class CommentsCacheTest {
 
     assertThat(texts(cache.getComments(alice))).contains(text("first"), text("second"));
     assertThat(texts(cache.getComments(bob))).doesNotContain(text("first"), text("second"));
+  }
+
+  @Test
+  void anIpv6WebWolfHostWithAScopeIsAccepted() {
+    assertThatCode(
+            () ->
+                new CommentsCache(
+                    "target", "https://webwolf.example.com/WebWolf", "fe80::1%eth0", 9090, "/WebWolf"))
+        .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                new CommentsCache(
+                    "target", "https://webwolf.example.com/WebWolf", "no such host", 9090, "/WebWolf"))
+        .doesNotThrowAnyException();
   }
 }
