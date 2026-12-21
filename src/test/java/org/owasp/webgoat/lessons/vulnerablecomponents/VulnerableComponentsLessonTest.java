@@ -82,6 +82,26 @@ class VulnerableComponentsLessonTest extends LessonTest {
   }
 
   @Test
+  void dynamicProxyAloneIsNotASolution() throws Exception {
+    send("<contact class='dynamic-proxy'/>").andExpect(jsonPath("$.lessonCompleted").value(false));
+  }
+
+  @Test
+  void eventHandlerWithoutProcessBuilderIsNotASolution() throws Exception {
+    send(
+            """
+            <contact class='dynamic-proxy'>
+            <interface>org.owasp.webgoat.lessons.vulnerablecomponents.Contact</interface>
+              <handler class='java.beans.EventHandler'>
+                <target class='java.lang.String'/>
+                <action>length</action>
+              </handler>
+            </contact>
+            """)
+        .andExpect(jsonPath("$.lessonCompleted").value(false));
+  }
+
+  @Test
   void otherTypesAreRefused() throws Exception {
     send("<java.io.File>webgoat</java.io.File>")
         .andExpect(jsonPath("$.lessonCompleted").value(false))

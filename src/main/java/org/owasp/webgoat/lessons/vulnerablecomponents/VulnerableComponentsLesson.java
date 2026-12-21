@@ -8,13 +8,14 @@ import static org.owasp.webgoat.container.assignments.AttackResultBuilder.failed
 import static org.owasp.webgoat.container.assignments.AttackResultBuilder.success;
 
 import com.thoughtworks.xstream.XStream;
+import com.thoughtworks.xstream.io.HierarchicalStreamReader;
+import com.thoughtworks.xstream.io.xml.XppDriver;
 import com.thoughtworks.xstream.mapper.CannotResolveClassException;
 import com.thoughtworks.xstream.mapper.DynamicProxyMapper;
 import com.thoughtworks.xstream.mapper.MapperWrapper;
 import java.beans.EventHandler;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.List;
+import java.io.StringReader;
+import java.util.HashSet;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
@@ -31,10 +32,12 @@ public class VulnerableComponentsLesson implements AssignmentEndpoint {
 
   private static final Set<Class<?>> ALLOWED_TYPES =
       Set.of(ContactImpl.class, String.class, Integer.class);
+  private static final Set<Class<?>> GADGET_CHAIN =
+      Set.of(DynamicProxyMapper.DynamicProxy.class, EventHandler.class, ProcessBuilder.class);
 
   @PostMapping("/VulnerableComponents/attack1")
   public @ResponseBody AttackResult completed(@RequestParam String payload) {
-    List<Class<?>> blockedTypes = new ArrayList<>();
+    Set<Class<?>> blockedTypes = new HashSet<>();
     XStream xstream = restrictedXStream(blockedTypes);
     Contact contact;
 
@@ -50,7 +53,7 @@ public class VulnerableComponentsLesson implements AssignmentEndpoint {
       }
       contact = (Contact) xstream.fromXML(payload);
     } catch (Exception ex) {
-      if (blockedTypes.stream().anyMatch(VulnerableComponentsLesson::isGadget)) {
+      if (requestsGadgetChain(xstream, payload, blockedTypes)) {
         // The payload has the CVE-2013-7285 gadget chain; it is detected, never instantiated.
         return success(this).feedback("vulnerable-components.success").build();
       }
@@ -65,7 +68,7 @@ public class VulnerableComponentsLesson implements AssignmentEndpoint {
    * allowTypes arrived in 1.4.7), so the mapper only resolves the types of a contact. Any other
    * type the XML names is recorded in {@code blockedTypes} and refused before it is created.
    */
-  private static XStream restrictedXStream(List<Class<?>> blockedTypes) {
+  private static XStream restrictedXStream(Set<Class<?>> blockedTypes) {
     XStream xstream =
         new XStream() {
           @Override
@@ -91,11 +94,46 @@ public class VulnerableComponentsLesson implements AssignmentEndpoint {
     return xstream;
   }
 
-  private static boolean isGadget(Class<?> type) {
-    return type != null
-        && (type == DynamicProxyMapper.DynamicProxy.class
-            || Proxy.class.isAssignableFrom(type)
-            || EventHandler.class.isAssignableFrom(type)
-            || ProcessBuilder.class.isAssignableFrom(type));
+  /**
+   * Resolves every element name and class attribute of the payload without building any object, so
+   * the whole dynamic-proxy / EventHandler / ProcessBuilder chain has to be present.
+   */
+  private static boolean requestsGadgetChain(
+      XStream xstream, String payload, Set<Class<?>> blockedTypes) {
+    if (!blockedTypes.contains(DynamicProxyMapper.DynamicProxy.class)) {
+      return false;
+    }
+    try {
+      HierarchicalStreamReader reader = new XppDriver().createReader(new StringReader(payload));
+      String classAttribute = xstream.getMapper().aliasForSystemAttribute("class");
+      int depth = 0;
+      resolve(xstream, reader, classAttribute);
+      while (depth > 0 || reader.hasMoreChildren()) {
+        if (reader.hasMoreChildren()) {
+          reader.moveDown();
+          depth++;
+          resolve(xstream, reader, classAttribute);
+        } else {
+          reader.moveUp();
+          depth--;
+        }
+      }
+    } catch (Exception e) {
+      return false;
+    }
+    return blockedTypes.containsAll(GADGET_CHAIN);
+  }
+
+  private static void resolve(
+      XStream xstream, HierarchicalStreamReader reader, String classAttribute) {
+    for (String name : new String[] {reader.getNodeName(), reader.getAttribute(classAttribute)}) {
+      if (name != null) {
+        try {
+          xstream.getMapper().realClass(name);
+        } catch (CannotResolveClassException e) {
+          // refused types are recorded by the mapper
+        }
+      }
+    }
   }
 }
