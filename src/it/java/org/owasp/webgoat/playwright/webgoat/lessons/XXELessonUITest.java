@@ -78,6 +78,17 @@ class XXELessonUITest extends PlaywrightTest {
   }
 
   @Test
+  @DisplayName("a comment with markup is shown as text")
+  void commentMarkupIsText() {
+    lesson.goToPage(7);
+    var comments = lesson.getVisibleLessonPage().locator("#commentsListContentType");
+    var markup = "<b id=\"injected\">A bold comment</b>";
+    post(markup);
+    assertThat(comments).containsText(markup);
+    assertThat(comments.locator("#injected")).hasCount(0);
+  }
+
+  @Test
   @DisplayName("WebWolf receives the secret file from the path on the page")
   void blindXxe() throws Exception {
     lesson.goToPage(11);
