@@ -8,6 +8,7 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import java.io.StringReader;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -52,15 +53,25 @@ public class CommentsCache {
 
   /**
    * @param webWolfUrl the public WebWolf address, which can be HTTPS behind a proxy
-   * @param webWolfListenerUrl the address WebWolf listens on, which its Files page shows
+   * @param webWolfHost the host WebWolf listens on; with its port and context it is the address
+   *     the WebWolf Files page shows
    */
   public CommentsCache(
       @Value("${webgoat.user.directory}") String webGoatHomeDirectory,
       @Value("${webwolf.url}") String webWolfUrl,
-      @Value("http://${webwolf.host:127.0.0.1}:${webwolf.port:9090}${webwolf.context:/WebWolf}")
-          String webWolfListenerUrl) {
+      @Value("${webwolf.host:127.0.0.1}") String webWolfHost,
+      @Value("${webwolf.port:9090}") int webWolfPort,
+      @Value("${webwolf.context:/WebWolf}") String webWolfContext) {
     this.webGoatHomeDirectory = Path.of(webGoatHomeDirectory);
-    this.webWolfUrls = List.of(URI.create(webWolfUrl), URI.create(webWolfListenerUrl));
+    var urls = new ArrayList<URI>();
+    urls.add(URI.create(webWolfUrl));
+    try {
+      // the multi-argument constructor puts an IPv6 host (also with a scope) between brackets
+      urls.add(new URI("http", null, webWolfHost, webWolfPort, webWolfContext, null, null));
+    } catch (URISyntaxException e) {
+      // not a host a URL can contain, so only the public address is used
+    }
+    this.webWolfUrls = List.copyOf(urls);
     synchronized (CommentsCache.class) {
       if (defaultComments.isEmpty()) {
         var now = LocalDateTime.now().format(fmt);
