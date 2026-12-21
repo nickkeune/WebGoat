@@ -12,21 +12,25 @@ import org.flywaydb.core.Flyway;
 import org.owasp.webgoat.container.lessons.Initializable;
 import org.owasp.webgoat.container.mailbox.Email;
 import org.owasp.webgoat.container.mailbox.MailboxRepository;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsPasswordService;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 @AllArgsConstructor
-public class UserService implements UserDetailsService {
+public class UserService implements UserDetailsService, UserDetailsPasswordService {
+
+  private static final String PLAIN_TEXT_PREFIX = "{noop}";
 
   private final UserRepository userRepository;
   private final UserProgressRepository userTrackerRepository;
-  private final JdbcTemplate jdbcTemplate;
   private final Function<String, Flyway> flywayLessons;
   private final List<Initializable> lessonInitializables;
   private final MailboxRepository mailboxRepository;
+  private final PasswordEncoder passwordEncoder;
 
   @Override
   public WebGoatUser loadUserByUsername(String username) throws UsernameNotFoundException {
@@ -44,7 +48,7 @@ public class UserService implements UserDetailsService {
   public void addUser(String username, String password) {
     // get user if there exists one by the name
     var userAlreadyExists = userRepository.existsByUsername(username);
-    var webGoatUser = userRepository.save(new WebGoatUser(username, password));
+    var webGoatUser = userRepository.save(new WebGoatUser(username, passwordEncoder.encode(password)));
 
     if (!userAlreadyExists) {
       userTrackerRepository.save(
@@ -75,7 +79,6 @@ public class UserService implements UserDetailsService {
   }
 
   private void createLessonsForUser(WebGoatUser webGoatUser) {
-    jdbcTemplate.execute("CREATE SCHEMA \"" + webGoatUser.getUsername() + "\" authorization dba");
     flywayLessons.apply(webGoatUser.getUsername()).migrate();
   }
 
@@ -87,8 +90,7 @@ public class UserService implements UserDetailsService {
    * Resets the password of an existing user.
    *
    * @param username the username whose password should be reset
-   * @param newPassword the new (plain-text) password – stored as-is because WebGoat uses
-   *     {@link org.springframework.security.crypto.password.NoOpPasswordEncoder}
+   * @param newPassword the new password, it is stored as a hash
    * @throws UsernameNotFoundException when the user does not exist
    */
   public void resetPassword(String username, String newPassword) {
@@ -96,6 +98,29 @@ public class UserService implements UserDetailsService {
     if (existing == null) {
       throw new UsernameNotFoundException("User not found: " + username);
     }
-    userRepository.save(new WebGoatUser(username, newPassword, existing.getRole()));
+    existing.setPassword(passwordEncoder.encode(newPassword));
+    userRepository.save(existing);
+  }
+
+  /** Stores a new hash after login when the password encoder asks to upgrade the old one. */
+  @Override
+  public UserDetails updatePassword(UserDetails user, String newEncodedPassword) {
+    WebGoatUser existing = userRepository.findByUsername(user.getUsername());
+    if (existing == null) {
+      throw new UsernameNotFoundException("User not found: " + user.getUsername());
+    }
+    existing.setPassword(newEncodedPassword);
+    return userRepository.save(existing);
+  }
+
+  /** Replaces the plain-text passwords from before passwords were hashed with a bcrypt hash. */
+  public void hashPlainTextPasswords() {
+    for (WebGoatUser user : userRepository.findAll()) {
+      var password = user.getPassword();
+      if (password != null && password.startsWith(PLAIN_TEXT_PREFIX)) {
+        user.setPassword(passwordEncoder.encode(password.substring(PLAIN_TEXT_PREFIX.length())));
+        userRepository.save(user);
+      }
+    }
   }
 }

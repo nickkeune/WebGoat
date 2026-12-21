@@ -4,6 +4,7 @@
  */
 package org.owasp.webgoat.container;
 
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
@@ -38,9 +39,11 @@ public class DatabaseConfiguration {
 
   /**
    * Define 2 Flyway instances, 1 for WebGoat itself which it uses for internal storage like users
-   * and 1 for lesson specific tables we use. This way we clean the data in the lesson database
-   * quite easily see {@link RestartLessonService#restartLesson(String, WebGoatUser)} for how we
-   * clean the lesson related tables.
+   * and 1 for lesson specific tables we use. The lesson tables live in a separate {@link
+   * LessonDatabase}, so SQL injected in a lesson cannot reach the container tables. This way we
+   * clean the data in the lesson database quite easily see {@link
+   * RestartLessonService#restartLesson(String, WebGoatUser)} for how we clean the lesson related
+   * tables.
    */
   @Bean(initMethod = "migrate")
   public Flyway flyWayContainer() {
@@ -52,20 +55,18 @@ public class DatabaseConfiguration {
         .load();
   }
 
-  @Bean
-  public Function<String, Flyway> flywayLessons() {
-    return schema ->
-        Flyway.configure()
-            .configuration(Map.of("driver", properties.getDriverClassName()))
-            .schemas(schema)
-            .cleanDisabled(false)
-            .dataSource(dataSource())
-            .locations("lessons")
-            .load();
+  @Bean(destroyMethod = "close")
+  public LessonDatabase lessonDatabase() throws SQLException {
+    return new LessonDatabase();
   }
 
   @Bean
-  public LessonDataSource lessonDataSource(DataSource dataSource) {
-    return new LessonDataSource(dataSource);
+  public Function<String, Flyway> flywayLessons(LessonDatabase lessonDatabase) {
+    return lessonDatabase::flyway;
+  }
+
+  @Bean
+  public LessonDataSource lessonDataSource(LessonDatabase lessonDatabase) {
+    return new LessonDataSource(lessonDatabase);
   }
 }
