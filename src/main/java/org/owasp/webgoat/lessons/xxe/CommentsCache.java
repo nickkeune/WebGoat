@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
@@ -47,13 +48,19 @@ public class CommentsCache {
   static final String PARSE_ERROR = "xxe.parse.error";
 
   private final Path webGoatHomeDirectory;
-  private final URI webWolfUrl;
+  private final List<URI> webWolfUrls;
 
+  /**
+   * @param webWolfUrl the public WebWolf address, which can be HTTPS behind a proxy
+   * @param webWolfListenerUrl the address WebWolf listens on, which its Files page shows
+   */
   public CommentsCache(
       @Value("${webgoat.user.directory}") String webGoatHomeDirectory,
-      @Value("${webwolf.url}") String webWolfUrl) {
+      @Value("${webwolf.url}") String webWolfUrl,
+      @Value("http://${webwolf.host:127.0.0.1}:${webwolf.port:9090}${webwolf.context:/WebWolf}")
+          String webWolfListenerUrl) {
     this.webGoatHomeDirectory = Path.of(webGoatHomeDirectory);
-    this.webWolfUrl = URI.create(webWolfUrl);
+    this.webWolfUrls = List.of(URI.create(webWolfUrl), URI.create(webWolfListenerUrl));
     synchronized (CommentsCache.class) {
       if (defaultComments.isEmpty()) {
         var now = LocalDateTime.now().format(fmt);
@@ -100,7 +107,7 @@ public class CommentsCache {
       xif.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, ""); // compliant
     } else {
       xif.setXMLResolver(
-          new LessonEntityResolver(webGoatHomeDirectory, webWolfUrl, user.getUsername()));
+          new LessonEntityResolver(webGoatHomeDirectory, webWolfUrls, user.getUsername()));
     }
 
     var xsr = xif.createXMLStreamReader(new StringReader(xml));

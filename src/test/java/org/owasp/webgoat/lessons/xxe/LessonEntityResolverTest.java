@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,12 @@ class LessonEntityResolverTest {
     Files.writeString(home.resolve("XXE").resolve("bob").resolve("secret.txt"), "bob secret");
     Files.writeString(home.resolve("config.properties"), "password=[REDACTED]");
     resolver =
-        new LessonEntityResolver(home, URI.create("http://127.0.0.1:9090/WebWolf"), "alice");
+        new LessonEntityResolver(
+            home,
+            List.of(
+                URI.create("https://webwolf.example.com/WebWolf"),
+                URI.create("http://127.0.0.1:9090/WebWolf")),
+            "alice");
   }
 
   private String resolve(String systemId) throws Exception {
@@ -104,11 +110,27 @@ class LessonEntityResolverTest {
           "http://127.0.0.1:9090/WebWolf/files/alice/%2e%2e/bob/test.dtd",
           "http://user@127.0.0.1:9090/WebWolf/landing",
           "https://127.0.0.1:9090/WebWolf/landing",
-          "http://127.0.0.1.attacker.example:9090/WebWolf/landing"
+          "http://127.0.0.1.attacker.example:9090/WebWolf/landing",
+          "http://webwolf.example.com/WebWolf/landing",
+          "https://webwolf.example.com:9090/WebWolf/landing",
+          "https://webwolf.example.com/WebWolf/files/bob/test.dtd"
         }) {
       assertThatThrownBy(() -> resolve(systemId))
           .as(systemId)
           .isInstanceOf(LessonEntityResolver.BlockedEntityException.class);
+    }
+  }
+
+  @Test
+  @DisplayName("both the public and the listener address of WebWolf are accepted")
+  void bothWebWolfAddresses() throws Exception {
+    for (var systemId :
+        new String[] {
+          "https://webwolf.example.com/WebWolf/files/alice/test.dtd",
+          "http://127.0.0.1:9090/WebWolf/files/alice/test.dtd",
+          "http://localhost:9090/WebWolf/landing?text=secret"
+        }) {
+      assertThat(resolver.webWolfUri(systemId)).as(systemId).isNotNull();
     }
   }
 }

@@ -16,6 +16,7 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -30,7 +31,8 @@ import org.apache.commons.exec.OS;
  * <ul>
  *   <li>the root of the filesystem, answered with a fixed listing instead of the real one
  *   <li>files in the user's own {@code XXE/<username>/} directory
- *   <li>the WebWolf landing page and the user's own WebWolf files
+ *   <li>the WebWolf landing page and the user's own WebWolf files, at the public WebWolf address or
+ *       at the address WebWolf listens on (which the WebWolf Files page shows)
  * </ul>
  *
  * Every other {@code file:} or {@code http:} target is refused, so the parser can neither read
@@ -60,13 +62,13 @@ class LessonEntityResolver implements XMLResolver {
   }
 
   private final Path sandbox;
-  private final URI webWolf;
+  private final List<URI> webWolfUrls;
   private final String username;
 
-  LessonEntityResolver(Path webGoatHomeDirectory, URI webWolfUrl, String username) {
+  LessonEntityResolver(Path webGoatHomeDirectory, List<URI> webWolfUrls, String username) {
     this.sandbox =
         webGoatHomeDirectory.resolve("XXE").resolve(username).toAbsolutePath().normalize();
-    this.webWolf = webWolfUrl;
+    this.webWolfUrls = List.copyOf(webWolfUrls);
     this.username = username;
   }
 
@@ -175,7 +177,7 @@ class LessonEntityResolver implements XMLResolver {
   }
 
   /** The WebWolf address of the system id, when it is one the lesson allows. */
-  private URI webWolfUri(String systemId) throws XMLStreamException {
+  URI webWolfUri(String systemId) throws XMLStreamException {
     URI uri;
     try {
       // URL accepts the unescaped characters (spaces) that a file contents adds to the query; the
@@ -195,22 +197,24 @@ class LessonEntityResolver implements XMLResolver {
       throw new BlockedEntityException();
     }
     var path = uri.getPath() == null ? "" : uri.getPath();
-    var context = webWolf.getPath() == null ? "" : webWolf.getPath().replaceAll("/+$", "");
-    var landing = context + "/landing";
-    var files = context + "/files/" + username + "/";
-    boolean allowedPath =
-        path.equals(landing) || path.startsWith(landing + "/") || path.startsWith(files);
     if (uri.getUserInfo() != null
-        || !webWolf.getScheme().equalsIgnoreCase(uri.getScheme())
-        || !sameHost(uri.getHost(), webWolf.getHost())
-        || port(uri) != port(webWolf)
-        || !allowedPath
         || path.contains("..")
         || path.contains("\\")
-        || path.contains(";")) {
+        || path.contains(";")
+        || webWolfUrls.stream().noneMatch(webWolf -> allowed(uri, path, webWolf))) {
       throw new BlockedEntityException();
     }
     return uri;
+  }
+
+  private boolean allowed(URI uri, String path, URI webWolf) {
+    var context = webWolf.getPath() == null ? "" : webWolf.getPath().replaceAll("/+$", "");
+    var landing = context + "/landing";
+    var files = context + "/files/" + username + "/";
+    return webWolf.getScheme().equalsIgnoreCase(uri.getScheme())
+        && sameHost(uri.getHost(), webWolf.getHost())
+        && port(uri) == port(webWolf)
+        && (path.equals(landing) || path.startsWith(landing + "/") || path.startsWith(files));
   }
 
   private static boolean sameHost(String host, String webWolfHost) {
