@@ -41,6 +41,8 @@ import org.owasp.webgoat.playwright.webgoat.pages.WebGoatLoginPage;
  */
 class ShellUITest extends PlaywrightTest {
 
+  private static final String ADMIN_PASSWORD =
+      System.getProperty("webgoat.admin.password", "webgoat-it-admin");
   private static final LessonName HTTP_BASICS = new LessonName("HttpBasics");
   private static final LessonName INSECURE_LOGIN = new LessonName("InsecureLogin");
 
@@ -923,7 +925,7 @@ class ShellUITest extends PlaywrightTest {
       var page = browser.newContext(new Browser.NewContextOptions().setLocale("en-US")).newPage();
       var loginPage = new WebGoatLoginPage(page);
       loginPage.open();
-      loginPage.login("webgoat-admin", "webgoat");
+      loginPage.login("webgoat-admin", ADMIN_PASSWORD);
       assertThat(loginPage.getSignInButton()).not().isVisible();
 
       var shell = new ShellPage(page);
@@ -942,7 +944,7 @@ class ShellUITest extends PlaywrightTest {
       var page = browser.newContext(new Browser.NewContextOptions().setLocale("en-US")).newPage();
       var loginPage = new WebGoatLoginPage(page);
       loginPage.open();
-      loginPage.login("webgoat-admin", "webgoat");
+      loginPage.login("webgoat-admin", ADMIN_PASSWORD);
       var shell = new ShellPage(page);
       shell.openHash("adminPanel");
 
@@ -976,7 +978,7 @@ class ShellUITest extends PlaywrightTest {
       var page = browser.newContext(new Browser.NewContextOptions().setLocale("en-US")).newPage();
       var loginPage = new WebGoatLoginPage(page);
       loginPage.open();
-      loginPage.login("webgoat-admin", "webgoat");
+      loginPage.login("webgoat-admin", ADMIN_PASSWORD);
       new ShellPage(page).openHash("adminPanel");
       page.locator("#admin-tab-paths").click();
 
@@ -1031,7 +1033,7 @@ class ShellUITest extends PlaywrightTest {
       var page = browser.newContext(new Browser.NewContextOptions().setLocale("en-US")).newPage();
       var loginPage = new WebGoatLoginPage(page);
       loginPage.open();
-      loginPage.login("webgoat-admin", "webgoat");
+      loginPage.login("webgoat-admin", ADMIN_PASSWORD);
 
       // No test picks a path for the admin, so the start page is the path picker.
       assertThat(page).hasURL(Pattern.compile("#choosePath$"));
