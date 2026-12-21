@@ -4,12 +4,14 @@
  */
 package org.owasp.webgoat.lessons.xxe;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
+import java.util.UUID;
 import org.hamcrest.CoreMatchers;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.owasp.webgoat.WithWebGoatUser;
 import org.owasp.webgoat.container.plugins.LessonTest;
+import org.owasp.webgoat.container.users.WebGoatUser;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -106,5 +109,20 @@ class ContentTypeAssignmentTest extends LessonTest {
         .andExpect(status().isOk())
         // .andDo(MockMvcResultHandlers.print())
         .andExpect(jsonPath("$.[*]").value(Matchers.hasSize(numberOfComments)));
+  }
+
+  @Test
+  void jsonCommentIsOnlyVisibleToItsAuthor() {
+    var cache = new CommentsCache();
+    var assignment = new ContentTypeAssignment(cache);
+    var alice = new WebGoatUser("user-" + UUID.randomUUID(), "password");
+    var bob = new WebGoatUser("user-" + UUID.randomUUID(), "password");
+    var text = "<img src=x onerror=alert(1)> " + UUID.randomUUID();
+
+    assignment.createNewUser(
+        "{\"text\":\"" + text + "\"}", MediaType.APPLICATION_JSON_VALUE, alice);
+
+    assertThat(cache.getComments(alice)).extracting(Comment::getText).contains(text);
+    assertThat(cache.getComments(bob)).extracting(Comment::getText).doesNotContain(text);
   }
 }

@@ -51,7 +51,7 @@ public class ContentTypeAssignment implements AssignmentEndpoint {
     AttackResult attackResult = failed(this).build();
 
     if (APPLICATION_JSON_VALUE.equals(contentType)) {
-      parseJson(commentStr).ifPresent(c -> comments.addComment(c, user, true));
+      parseJson(commentStr).ifPresent(c -> comments.addComment(c, user, false));
       attackResult = failed(this).feedback("xxe.content.type.feedback.json").build();
     }
 
