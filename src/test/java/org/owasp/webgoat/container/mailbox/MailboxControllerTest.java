@@ -8,7 +8,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -30,6 +34,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class MailboxControllerTest extends LessonTest {
 
@@ -53,21 +59,73 @@ class MailboxControllerTest extends LessonTest {
   }
 
   @Test
-  public void sendingMailShouldStoreIt() throws Exception {
+  public void mailCannotBeSentOverHttpWithoutLogin() throws Exception {
+    MockMvc securedMockMvc =
+        MockMvcBuilders.webAppContextSetup(this.wac).apply(springSecurity()).build();
     Email email =
         Email.builder()
-            .contents("This is a test mail")
-            .recipient("test1234@webgoat.org")
-            .sender("hacker@webgoat.org")
+            .contents("<img src=x onerror=alert(1)>")
+            .recipient("webgoat-user")
+            .sender("webgoat@owasp.org")
             .title("Click this mail")
-            .time(LocalDateTime.now())
             .build();
+    Mockito.clearInvocations(mailbox);
+
+    securedMockMvc
+        .perform(
+            post("/mail")
+                .with(anonymous())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(email)))
+        .andExpect(status().is3xxRedirection());
+
+    Mockito.verify(mailbox, never()).save(any());
+  }
+
+  @Test
+  public void mailCannotBeSentOverHttp() throws Exception {
+    Mockito.clearInvocations(mailbox);
     this.mockMvc
         .perform(
             post("/mail")
+                .principal(user("test1234"))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsBytes(email)))
-        .andExpect(status().isCreated());
+                .content(
+                    """
+                    {"id": 1, "recipient": "test1234", "sender": "a@b.c", "title": "t", "contents": "c"}
+                    """))
+        .andExpect(status().isMethodNotAllowed());
+
+    Mockito.verify(mailbox, never()).save(any());
+  }
+
+  @Test
+  public void mailContentsAreSanitizedWhenShown() throws Exception {
+    Email email =
+        Email.builder()
+            .contents(
+                "Hi <img src=x onerror=alert(1)><script>alert(2)</script> use this <a"
+                    + " target='_blank' href='http://localhost/reset/123'"
+                    + " onclick='alert(3)'>link</a>")
+            .recipient("test1234")
+            .sender("webgoat@owasp.org")
+            .title("Reset")
+            .time(LocalDateTime.now())
+            .build();
+    Mockito.when(mailbox.findByRecipientOrderByTimeDesc("test1234"))
+        .thenReturn(Lists.newArrayList(email));
+
+    this.mockMvc
+        .perform(get("/mail").principal(user("test1234")))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "<pre>Hi  use this <a target=\"_blank\""
+                            + " href=\"http://localhost/reset/123\" rel=\"nofollow\">link</a></pre>")))
+        .andExpect(content().string(not(containsString("<script>alert(2)"))))
+        .andExpect(content().string(not(containsString("onclick='alert(3)'"))));
   }
 
   @Test

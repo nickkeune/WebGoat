@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.owasp.webgoat.container.mailbox.MailboxService;
 import org.owasp.webgoat.container.plugins.LessonTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -25,6 +26,7 @@ class ShellEventsTest extends LessonTest {
   private static final String USER = "test";
 
   @Autowired private ShellEvents shellEvents;
+  @Autowired private MailboxService mailboxService;
 
   private MockHttpServletResponse openStream() throws Exception {
     return mockMvc
@@ -75,14 +77,7 @@ class ShellEventsTest extends LessonTest {
   void newMail() throws Exception {
     var stream = openStream();
 
-    mockMvc.perform(
-        post("/mail")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(
-                """
-                {"recipient": "%s", "sender": "webgoat@webgoat.org", "title": "Hi", "contents": "Hello"}
-                """
-                    .formatted(USER)));
+    mailboxService.deliver(USER, "webgoat@webgoat.org", "Hi", "Hello");
 
     assertThat(stream.getContentAsString()).contains("event:mail\n");
     shellEvents.close(USER);

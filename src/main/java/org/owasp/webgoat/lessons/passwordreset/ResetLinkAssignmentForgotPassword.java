@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.owasp.webgoat.container.CurrentUsername;
 import org.owasp.webgoat.container.assignments.AssignmentEndpoint;
 import org.owasp.webgoat.container.assignments.AttackResult;
+import org.owasp.webgoat.container.mailbox.MailboxService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -30,23 +31,20 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 public class ResetLinkAssignmentForgotPassword implements AssignmentEndpoint {
 
-  private final RestTemplate restTemplate;
+  private final MailboxService mailboxService;
   private final String webWolfHost;
   private final String webWolfPort;
   private final String webWolfURL;
-  private final String mailURL;
 
   public ResetLinkAssignmentForgotPassword(
-      RestTemplate restTemplate,
+      MailboxService mailboxService,
       @Value("${webwolf.host}") String webWolfHost,
       @Value("${webwolf.port}") String webWolfPort,
-      @Value("${webwolf.url}") String webWolfURL,
-      @Value("${webgoat.mail.url}") String mailURL) {
-    this.restTemplate = restTemplate;
+      @Value("${webwolf.url}") String webWolfURL) {
+    this.mailboxService = mailboxService;
     this.webWolfHost = webWolfHost;
     this.webWolfPort = webWolfPort;
     this.webWolfURL = webWolfURL;
-    this.mailURL = mailURL;
   }
 
   @Nullable
@@ -85,14 +83,11 @@ public class ResetLinkAssignmentForgotPassword implements AssignmentEndpoint {
   private void sendMailToUser(String email, String host, String resetLink) {
     int index = email.indexOf("@");
     String username = email.substring(0, index == -1 ? email.length() : index);
-    PasswordResetEmail mail =
-        PasswordResetEmail.builder()
-            .title("Your password reset link")
-            .contents(String.format(ResetLinkAssignment.TEMPLATE, host, resetLink))
-            .sender("password-reset@webgoat-cloud.net")
-            .recipient(username)
-            .build();
-    this.restTemplate.postForEntity(mailURL, mail, Object.class);
+    mailboxService.deliver(
+        username,
+        "password-reset@webgoat-cloud.net",
+        "Your password reset link",
+        String.format(ResetLinkAssignment.TEMPLATE, host, resetLink));
   }
 
   private void fakeClickingLinkEmail(String webWolfURL, String resetLink) {

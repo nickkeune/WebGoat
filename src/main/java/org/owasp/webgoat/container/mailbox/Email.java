@@ -17,6 +17,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.safety.Safelist;
 
 @Data
 @Builder
@@ -24,6 +27,10 @@ import lombok.NoArgsConstructor;
 @Entity
 @NoArgsConstructor
 public class Email implements Serializable {
+
+  // Lesson mail may contain links (for example a password reset link), so allow basic formatting
+  // and http(s) links, but nothing that can run script in the WebGoat origin.
+  private static final Safelist SAFE_CONTENTS = Safelist.basic().addAttributes("a", "target");
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -45,6 +52,16 @@ public class Email implements Serializable {
   @JsonIgnore
   @Column(name = "read_flag")
   private boolean read;
+
+  /** The contents with everything except basic formatting and links removed, safe to render. */
+  @JsonIgnore
+  public String getSafeContents() {
+    if (contents == null) {
+      return "";
+    }
+    return Jsoup.clean(
+        contents, "", SAFE_CONTENTS, new Document.OutputSettings().prettyPrint(false));
+  }
 
   public String getSummary() {
     return "-" + this.contents.substring(0, Math.min(50, contents.length()));
