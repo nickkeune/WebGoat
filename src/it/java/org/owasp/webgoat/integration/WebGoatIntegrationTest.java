@@ -4,6 +4,10 @@
  */
 package org.owasp.webgoat.integration;
 
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.restassured.http.ContentType;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -32,5 +36,38 @@ public class WebGoatIntegrationTest extends IntegrationTest {
       checkAssignment(webGoatUrlConfig.url("WebGoat/mail"), params, true);
 
     checkResults("WebGoatIntroduction");
+  }
+
+  @Test
+  public void mailCannotBePostedToTheMailbox() {
+    String body =
+        """
+        {"recipient": "%s", "sender": "webgoat@owasp.org", "title": "Injected",
+         "contents": "<img src=x onerror=alert('injected-mail')>"}
+        """
+            .formatted(getUser());
+
+    given()
+        .when()
+        .relaxedHTTPSValidation()
+        .redirects()
+        .follow(false)
+        .contentType(ContentType.JSON)
+        .body(body)
+        .post(webGoatUrlConfig.url("mail"))
+        .then()
+        .statusCode(302);
+
+    given()
+        .when()
+        .relaxedHTTPSValidation()
+        .cookie("JSESSIONID", getWebGoatCookie())
+        .contentType(ContentType.JSON)
+        .body(body)
+        .post(webGoatUrlConfig.url("mail"))
+        .then()
+        .statusCode(405);
+
+    assertThat(readMailbox()).doesNotContain("injected-mail");
   }
 }

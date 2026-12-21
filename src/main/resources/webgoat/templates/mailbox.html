@@ -92,7 +92,7 @@
                         <b th:text="${mail.title}">Title</b>
                         <span class="text-body-secondary" th:text="${mail.sender}">sender</span>
                     </p>
-                    <pre th:utext="${mail.contents}">contents</pre>
+                    <pre th:utext="${mail.safeContents}">contents</pre>
                 </div>
             </li>
         </ul>
