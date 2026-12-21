@@ -38,6 +38,16 @@ class CommandExecutionServiceTest {
   }
 
   @Test
+  void shouldKeepTheOutputOfACommandThatExitedNormally() {
+    for (int run = 0; run < 25; run++) {
+      var result = service.execute("alice", null, "echo lesson-output");
+
+      assertThat(result.exitCode()).isZero();
+      assertThat(result.output()).contains("lesson-output");
+    }
+  }
+
+  @Test
   void shouldStopACommandAndItsChildAtTheTimeout() {
     assumeFalse(CommandExecutionService.isWindows());
 

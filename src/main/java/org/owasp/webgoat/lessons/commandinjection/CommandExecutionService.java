@@ -155,7 +155,8 @@ public class CommandExecutionService {
       } else {
         timedOut = true;
       }
-      terminateProcessTree(process);
+      // Leave the leader's stdout open so the reader can drain it; destroying a Process closes it.
+      killStartedProcesses(process);
 
       outputReader.join(TimeUnit.SECONDS.toMillis(OUTPUT_DRAIN_TIMEOUT_SECONDS));
       if (outputReader.isAlive()) {
@@ -211,22 +212,30 @@ public class CommandExecutionService {
    * including background processes that were re-parented after the shell exited.
    */
   private void terminateProcessTree(Process process) {
+    killStartedProcesses(process);
+    process.destroyForcibly();
+    try {
+      process.waitFor(1, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private void killStartedProcesses(Process process) {
     long leader = process.pid();
     process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);
-    process.destroyForcibly();
     if (setsid.isPresent() && Files.isDirectory(PROC)) {
       for (int attempt = 0; attempt < 5; attempt++) {
-        List<ProcessHandle> remaining = processesInGroupOrSession(leader);
+        List<ProcessHandle> remaining =
+            processesInGroupOrSession(leader).stream().filter(p -> p.pid() != leader).toList();
         if (remaining.isEmpty()) {
           break;
         }
         remaining.forEach(ProcessHandle::destroyForcibly);
       }
     }
-    try {
-      process.waitFor(1, TimeUnit.SECONDS);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
+    if (process.isAlive()) {
+      process.toHandle().destroyForcibly();
     }
   }
 
