@@ -111,11 +111,20 @@ class LessonDatabaseTest {
   }
 
   @Test
-  @DisplayName("changing the password of another user does not lock it out")
+  @DisplayName("a learner cannot change any database password")
   void passwordChanges() throws SQLException {
+    lessonDatabase.createUserIfMissing("UNAUTHORIZED_USER");
     try (var alice = lessonDatabase.connect("alice1")) {
-      execute(alice, "ALTER USER \"wg_bob123\" SET PASSWORD 'x'");
-      execute(alice, "ALTER USER SA SET PASSWORD 'x'");
+      for (var sql :
+          new String[] {
+            "ALTER USER \"wg_bob123\" SET PASSWORD 'x'",
+            "ALTER USER SA SET PASSWORD 'x'",
+            "ALTER USER UNAUTHORIZED_USER SET PASSWORD 'x'",
+            "SET PASSWORD 'x'",
+            "SET DATABASE PASSWORD CHECK FUNCTION NONE"
+          }) {
+        assertThatThrownBy(() -> execute(alice, sql)).as(sql).isInstanceOf(SQLException.class);
+      }
     }
     try (var bob = lessonDatabase.connect("bob123")) {
       assertThat(queryString(bob, "VALUES CURRENT_USER")).isEqualTo("wg_bob123");
