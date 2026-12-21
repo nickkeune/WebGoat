@@ -12,6 +12,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -48,21 +50,50 @@ public class ProfileUploadBase implements AssignmentEndpoint {
     File uploadDirectory = cleanupAndCreateDirectoryForUser(username);
 
     try {
-      var uploadedFile = new File(uploadDirectory, fullName);
-      uploadedFile.createNewFile();
-      FileCopyUtils.copy(file.getBytes(), uploadedFile);
+      Path lessonDirectory = Path.of(this.webGoatHomeDirectory, "PathTraversal").toRealPath();
+      Path userDirectory = uploadDirectory.toPath().toRealPath();
+      Path uploadedFile = userDirectory.resolve(fullName).normalize();
 
-      if (attemptWasMade(uploadDirectory, uploadedFile)) {
-        return solvedIt(uploadedFile);
+      if (!isInsideLessonDirectory(uploadedFile, userDirectory, lessonDirectory)) {
+        return failed(this)
+            .attemptWasMade()
+            .feedback("path-traversal-profile-outside-directory")
+            .build();
+      }
+
+      Files.write(uploadedFile, file.getBytes());
+
+      if (lessonDirectory.equals(uploadedFile.getParent())) {
+        return success(this).build();
       }
       return informationMessage(this)
           .feedback("path-traversal-profile-updated")
-          .feedbackArgs(uploadedFile.getAbsoluteFile())
+          .feedbackArgs(displayPath(lessonDirectory, uploadedFile))
           .build();
-
-    } catch (IOException e) {
-      return failed(this).output(e.getMessage()).build();
+    } catch (IOException | InvalidPathException e) {
+      return failed(this).feedback("path-traversal-profile-write-failed").build();
     }
+  }
+
+  /**
+   * The lesson is solved by writing one level above the user's upload directory, so writes are
+   * allowed in the user's directory and directly in the lesson directory, and nowhere else.
+   */
+  private boolean isInsideLessonDirectory(
+      Path uploadedFile, Path userDirectory, Path lessonDirectory) {
+    if (Files.isSymbolicLink(uploadedFile)) {
+      return false;
+    }
+    Path parent = uploadedFile.getParent();
+    if (lessonDirectory.equals(parent)) {
+      return true;
+    }
+    return userDirectory.equals(parent) && lessonDirectory.equals(userDirectory.getParent());
+  }
+
+  private String displayPath(Path lessonDirectory, Path uploadedFile) {
+    return FilenameUtils.separatorsToUnix(
+        lessonDirectory.getParent().relativize(uploadedFile).toString());
   }
 
   @SneakyThrows
@@ -73,24 +104,6 @@ public class ProfileUploadBase implements AssignmentEndpoint {
     }
     Files.createDirectories(uploadDirectory.toPath());
     return uploadDirectory;
-  }
-
-  private boolean attemptWasMade(File expectedUploadDirectory, File uploadedFile)
-      throws IOException {
-    return !expectedUploadDirectory
-        .getCanonicalPath()
-        .equals(uploadedFile.getParentFile().getCanonicalPath());
-  }
-
-  private AttackResult solvedIt(File uploadedFile) throws IOException {
-    if (uploadedFile.getCanonicalFile().getParentFile().getName().endsWith("PathTraversal")) {
-      return success(this).build();
-    }
-    return failed(this)
-        .attemptWasMade()
-        .feedback("path-traversal-profile-attempt")
-        .feedbackArgs(uploadedFile.getCanonicalPath())
-        .build();
   }
 
   public ResponseEntity<?> getProfilePicture(@CurrentUsername String username) {

@@ -7,7 +7,6 @@ package org.owasp.webgoat.lessons.pathtraversal;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.File;
 import org.hamcrest.CoreMatchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +41,22 @@ class ProfileUploadFixTest extends LessonTest {
   }
 
   @Test
+  void bypassCannotLeaveLessonDirectory() throws Exception {
+    var profilePicture =
+        new MockMultipartFile(
+            "uploadedFileFix", "picture.jpg", "text/plain", "an image".getBytes());
+
+    mockMvc
+        .perform(
+            MockMvcRequestBuilders.multipart("/PathTraversal/profile-upload-fix")
+                .file(profilePicture)
+                .param("fullNameFix", "....//....//outside"))
+        .andExpect(status().is(200))
+        .andExpect(jsonPath("$.feedback", CoreMatchers.containsString("Nice try")))
+        .andExpect(jsonPath("$.lessonCompleted", CoreMatchers.is(false)));
+  }
+
+  @Test
   void normalUpdate() throws Exception {
     var profilePicture =
         new MockMultipartFile(
@@ -55,7 +70,7 @@ class ProfileUploadFixTest extends LessonTest {
         .andExpect(status().is(200))
         .andExpect(
             jsonPath(
-                "$.feedback", CoreMatchers.containsString("test\\" + File.separator + "John Doe")))
+                "$.feedback", CoreMatchers.containsString("PathTraversal\\/test\\/John Doe")))
         .andExpect(jsonPath("$.lessonCompleted", CoreMatchers.is(false)));
   }
 }
