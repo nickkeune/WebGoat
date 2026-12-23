@@ -134,6 +134,25 @@ class LessonDatabaseTest {
   }
 
   @Test
+  @DisplayName("a password digest set by a learner does not lock anyone out")
+  void passwordDigestChanges() throws SQLException {
+    var digest = "9dd4e461268c8034f5c8564e155c67a6";
+    try (var alice = lessonDatabase.connect("alice1")) {
+      execute(alice, "ALTER USER \"wg_bob123\" SET PASSWORD DIGEST '" + digest + "'");
+      execute(alice, "ALTER USER SA SET PASSWORD DIGEST '" + digest + "'");
+      execute(alice, "SET PASSWORD DIGEST '" + digest + "'");
+    }
+    try (var alice = lessonDatabase.connect("alice1")) {
+      assertThat(queryString(alice, "VALUES CURRENT_USER")).isEqualTo("wg_alice1");
+    }
+    try (var bob = lessonDatabase.connect("bob123")) {
+      assertThat(queryString(bob, "VALUES CURRENT_USER")).isEqualTo("wg_bob123");
+    }
+    lessonDatabase.flyway("alice1").clean();
+    lessonDatabase.flyway("alice1").migrate();
+  }
+
+  @Test
   @DisplayName("a learner grants rights on the learner's own table to UNAUTHORIZED_USER")
   void grantToUnauthorizedUser() throws SQLException {
     lessonDatabase.createUserIfMissing("UNAUTHORIZED_USER");

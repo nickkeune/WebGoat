@@ -10,6 +10,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.sql.SQLInvalidAuthorizationSpecException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
+import lombok.extern.slf4j.Slf4j;
 import org.flywaydb.core.Flyway;
 import org.hsqldb.jdbc.JDBCDriver;
 import org.springframework.jdbc.datasource.AbstractDataSource;
@@ -29,6 +31,7 @@ import org.springframework.jdbc.datasource.AbstractDataSource;
  * learner has a database user without admin rights that owns only the learner's own schema, so a
  * learner cannot read or change the lesson tables of another learner either.
  */
+@Slf4j
 public class LessonDatabase implements AutoCloseable {
 
   static {
@@ -49,7 +52,10 @@ public class LessonDatabase implements AutoCloseable {
   private final Set<String> migrated = ConcurrentHashMap.newKeySet();
   private final DataSource adminDataSource = new AdminDataSource();
 
-  /** Open admin session that keeps the database alive until {@link #close()}. */
+  /**
+   * Open admin session that keeps the database alive and restores the admin password: the password
+   * check function does not cover {@code ALTER USER ... SET PASSWORD DIGEST}.
+   */
   private final Connection guardian;
 
   public LessonDatabase() throws SQLException {
@@ -60,7 +66,8 @@ public class LessonDatabase implements AutoCloseable {
     this.url = url;
     this.guardian = DriverManager.getConnection(url, ADMIN, adminPassword);
     // HSQLDB lets every user run ALTER USER ... SET PASSWORD, also for other users, so only the
-    // admin may set passwords.
+    // admin may set passwords. SET PASSWORD DIGEST skips this check; login() and adminConnection()
+    // restore a password changed that way.
     try (var statement = guardian.createStatement()) {
       statement.setEscapeProcessing(false);
       statement.execute(
@@ -151,15 +158,19 @@ public class LessonDatabase implements AutoCloseable {
 
   private Connection login(String user) throws SQLException {
     var password = passwords.get(user);
-    if (password == null) {
-      synchronized (this) {
-        try (var admin = adminConnection()) {
-          createOrResetUser(admin, user);
-        }
-        password = passwords.get(user);
+    if (password != null) {
+      try {
+        return DriverManager.getConnection(url, user, password);
+      } catch (SQLInvalidAuthorizationSpecException e) {
+        log.warn("Password of lesson database user {} was changed, resetting it", user);
       }
     }
-    return DriverManager.getConnection(url, user, password);
+    synchronized (this) {
+      try (var admin = adminConnection()) {
+        createOrResetUser(admin, user);
+      }
+    }
+    return DriverManager.getConnection(url, user, passwords.get(user));
   }
 
   private void createOrResetUser(Connection admin, String user) throws SQLException {
@@ -173,7 +184,15 @@ public class LessonDatabase implements AutoCloseable {
   }
 
   private Connection adminConnection() throws SQLException {
-    return DriverManager.getConnection(url, ADMIN, adminPassword);
+    try {
+      return DriverManager.getConnection(url, ADMIN, adminPassword);
+    } catch (SQLInvalidAuthorizationSpecException e) {
+      log.warn("Password of the lesson database admin was changed, resetting it");
+      synchronized (guardian) {
+        execute(guardian, "ALTER USER " + ADMIN + " SET PASSWORD '" + adminPassword + "'");
+      }
+      return DriverManager.getConnection(url, ADMIN, adminPassword);
+    }
   }
 
   private static boolean userExists(Connection admin, String user) throws SQLException {
