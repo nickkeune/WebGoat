@@ -48,6 +48,12 @@ public class WebGoatUser implements UserDetails {
     createUser();
   }
 
+  /** Sets the password, which must already be encoded with the password encoder. */
+  public void setPassword(String encodedPassword) {
+    this.password = encodedPassword;
+    createUser();
+  }
+
   public void createUser() {
     this.user = new User(username, password, getAuthorities());
   }

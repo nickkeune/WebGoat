@@ -12,19 +12,30 @@ import java.sql.SQLFeatureNotSupportedException;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
 import org.owasp.webgoat.container.lessons.LessonConnectionInvocationHandler;
+import org.owasp.webgoat.container.users.WebGoatUser;
 import org.springframework.jdbc.datasource.ConnectionProxy;
+import org.springframework.security.core.context.SecurityContextHolder;
 
+/**
+ * Connections to the {@link LessonDatabase} as the database user of the logged-in learner, which
+ * only has rights on the learner's own schema. Without a logged-in learner the connection has no
+ * rights at all.
+ */
 public class LessonDataSource implements DataSource {
 
-  private final DataSource originalDataSource;
+  private final LessonDatabase lessonDatabase;
 
-  public LessonDataSource(DataSource dataSource) {
-    this.originalDataSource = dataSource;
+  public LessonDataSource(LessonDatabase lessonDatabase) {
+    this.lessonDatabase = lessonDatabase;
   }
 
   @Override
   public Connection getConnection() throws SQLException {
-    var targetConnection = originalDataSource.getConnection();
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication == null || !(authentication.getPrincipal() instanceof WebGoatUser user)) {
+      return lessonDatabase.connectAnonymous();
+    }
+    var targetConnection = lessonDatabase.connect(user.getUsername());
     return (Connection)
         Proxy.newProxyInstance(
             ConnectionProxy.class.getClassLoader(),
@@ -34,41 +45,40 @@ public class LessonDataSource implements DataSource {
 
   @Override
   public Connection getConnection(String username, String password) throws SQLException {
-    return originalDataSource.getConnection(username, password);
+    throw new SQLFeatureNotSupportedException("Lesson connections use the learner's own login");
   }
 
   @Override
-  public PrintWriter getLogWriter() throws SQLException {
-    return originalDataSource.getLogWriter();
+  public PrintWriter getLogWriter() {
+    return null;
   }
 
   @Override
-  public void setLogWriter(PrintWriter out) throws SQLException {
-    originalDataSource.setLogWriter(out);
+  public void setLogWriter(PrintWriter out) {}
+
+  @Override
+  public void setLoginTimeout(int seconds) {}
+
+  @Override
+  public int getLoginTimeout() {
+    return 0;
   }
 
   @Override
-  public void setLoginTimeout(int seconds) throws SQLException {
-    originalDataSource.setLoginTimeout(seconds);
-  }
-
-  @Override
-  public int getLoginTimeout() throws SQLException {
-    return originalDataSource.getLoginTimeout();
-  }
-
-  @Override
-  public Logger getParentLogger() throws SQLFeatureNotSupportedException {
-    return originalDataSource.getParentLogger();
+  public Logger getParentLogger() {
+    return Logger.getLogger(Logger.GLOBAL_LOGGER_NAME);
   }
 
   @Override
   public <T> T unwrap(Class<T> clazz) throws SQLException {
-    return originalDataSource.unwrap(clazz);
+    if (clazz.isInstance(this)) {
+      return clazz.cast(this);
+    }
+    throw new SQLException("LessonDataSource does not wrap " + clazz.getName());
   }
 
   @Override
-  public boolean isWrapperFor(Class<?> clazz) throws SQLException {
-    return originalDataSource.isWrapperFor(clazz);
+  public boolean isWrapperFor(Class<?> clazz) {
+    return clazz.isInstance(this);
   }
 }
